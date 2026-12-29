@@ -1,13 +1,47 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from './lib/api.ts';
 import { testFirestoreConnection } from './lib/firebase.ts';
-import { createDefaultSettings } from './lib/defaultSettings.ts';
+import {
+  createDefaultSettings,
+  createSeedPaymentMethods,
+  createSeedProducts,
+  createSeedGifts,
+  createSeedFaqs,
+  createSeedFeedPosts,
+  createSeedReels,
+} from './lib/defaultSettings.ts';
 import { AdminLoginPage } from './components/admin/AdminLoginPage.tsx';
 import { AdminPanel } from './components/admin/AdminPanel.tsx';
 import { UserAuthPage } from './components/user/UserAuthPage.tsx';
 import { UserPanel, type PublicBundle } from './components/user/UserPanel.tsx';
 import { ToastHost, type ToastItem } from './components/shared/UiPrimitives.tsx';
 import type { AdminSettings, SessionUser } from './types/skp.ts';
+
+function createInitialBundle(): PublicBundle {
+  const settings = createDefaultSettings();
+  return {
+    settings,
+    paymentMethods: createSeedPaymentMethods(),
+    products: createSeedProducts(),
+    gifts: createSeedGifts(),
+    faqs: createSeedFaqs(),
+    posts: createSeedFeedPosts(),
+    reels: createSeedReels(),
+    liveUsers: [
+      { id: 'usr-nusrat', name: 'Nusrat Jahan', username: 'nusrat_live', avatarUrl: '/src/assets/images/ref_avatar_nusrat.jpg', verified: true, followers: 8420, isLive: true },
+      { id: 'usr-tanha', name: 'Tanha Akter', username: 'tanha_akter', avatarUrl: '/src/assets/images/ref_avatar_tanha.jpg', verified: true, followers: 10200, isLive: true },
+    ],
+    suggestedUsers: [
+      { id: 'usr-tanha', name: 'Tanha Akter', username: 'tanha_akter', avatarUrl: '/src/assets/images/ref_avatar_tanha.jpg', gender: 'female', verified: true },
+      { id: 'usr-riya', name: 'Riya', username: 'riya_skp', avatarUrl: '/src/assets/images/ref_avatar_riya.jpg', gender: 'female', verified: true },
+      { id: 'usr-ayesha', name: 'Ayesha', username: 'ayesha_skp', avatarUrl: '/src/assets/images/ref_avatar_ayesha.jpg', gender: 'female', verified: true },
+    ],
+    popups: [],
+    leaderboard: [
+      { userId: 'usr-arafat', userName: 'Arafat Karim', game: 'Lucky Spin Wheel', coinsWon: 640, updatedAt: new Date().toISOString() },
+    ],
+  };
+}
 
 function applyBrandingTheme(settings: AdminSettings) {
   const b = settings.branding;
@@ -26,7 +60,7 @@ function applyBrandingTheme(settings: AdminSettings) {
 
 export default function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname || '/');
-  const [bundle, setBundle] = useState<PublicBundle | null>(null);
+  const [bundle, setBundle] = useState<PublicBundle>(createInitialBundle);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [adminChecked, setAdminChecked] = useState(false);
   const [adminAuthed, setAdminAuthed] = useState(false);
@@ -53,8 +87,7 @@ export default function App() {
       setBundle(data);
       applyBrandingTheme(data.settings);
     } catch {
-      // Fallback keeps UI usable briefly if server is warming up
-      setBundle((prev) => prev);
+      // Keep using default bundle if offline or static
     }
   }, []);
 
@@ -104,7 +137,7 @@ export default function App() {
     }
   }, [pathname, adminChecked, adminAuthed, navigate]);
 
-  const effectiveSettings = bundle?.settings || createDefaultSettings();
+  const effectiveSettings = bundle.settings;
 
   // Admin Login (PUBLIC)
   if (pathname === '/admin612600/login') {
@@ -170,15 +203,6 @@ export default function App() {
         />
         <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
       </>
-    );
-  }
-
-  // Loading public settings
-  if (!bundle) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FDF2F8] text-sm text-zinc-600">
-        Loading SKP...
-      </div>
     );
   }
 
