@@ -11,6 +11,16 @@
       "source": "/admin612600/",
       "destination": "/admin612600/login",
       "permanent": false
+    },
+    {
+      "source": "/admin6126",
+      "destination": "/admin612600/login",
+      "permanent": false
+    },
+    {
+      "source": "/admin6126/",
+      "destination": "/admin612600/login",
+      "permanent": false
     }
   ],
   "rewrites": [

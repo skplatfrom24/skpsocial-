@@ -62,6 +62,7 @@ export default function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname || '/');
   const [bundle, setBundle] = useState<PublicBundle>(createInitialBundle);
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [userChecked, setUserChecked] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
   const [adminAuthed, setAdminAuthed] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -108,6 +109,8 @@ export default function App() {
       setUser(res.user);
     } catch {
       setUser(null);
+    } finally {
+      setUserChecked(true);
     }
   }, []);
 
@@ -122,25 +125,36 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, [checkAdminSession, checkUserSession, refreshPublic]);
 
-  // Critical Routing Rules for /admin612600:
-  // - /admin612600 → redirect to /admin612600/login (NEVER 403)
-  // - /admin612600/* (except login) → redirect to /admin612600/login if no admin_session
+  // Critical Routing Rules:
+  // - /admin6126 or /admin612600 → redirect to /admin612600/login
+  // - If user is not logged in and trying to visit user panel routes, redirect to /login
   useEffect(() => {
-    if (pathname === '/admin612600' || pathname === '/admin612600/') {
+    if (
+      pathname === '/admin6126' ||
+      pathname === '/admin6126/' ||
+      pathname === '/admin612600' ||
+      pathname === '/admin612600/'
+    ) {
       navigate('/admin612600/login', true);
       return;
     }
-    const isAdminArea = pathname.startsWith('/admin612600/');
-    const isAdminLogin = pathname === '/admin612600/login';
+    const isAdminArea = pathname.startsWith('/admin612600/') || pathname.startsWith('/admin6126/');
+    const isAdminLogin = pathname === '/admin612600/login' || pathname === '/admin6126/login';
     if (isAdminArea && !isAdminLogin && adminChecked && !adminAuthed) {
       navigate('/admin612600/login', true);
+      return;
     }
-  }, [pathname, adminChecked, adminAuthed, navigate]);
+
+    const isAuthRoute = pathname === '/login' || pathname === '/signup';
+    if (userChecked && !user && !isAdminArea && !isAdminLogin && !isAuthRoute) {
+      navigate('/login', true);
+    }
+  }, [pathname, adminChecked, adminAuthed, userChecked, user, navigate]);
 
   const effectiveSettings = bundle.settings;
 
   // Admin Login (PUBLIC)
-  if (pathname === '/admin612600/login') {
+  if (pathname === '/admin612600/login' || pathname === '/admin6126/login') {
     return (
       <>
         <AdminLoginPage
@@ -150,15 +164,15 @@ export default function App() {
             navigate('/admin612600/dashboard', true);
             pushToast('success', 'Signed in to SKP Admin.');
           }}
-          onBackToApp={() => navigate('/home')}
+          onBackToApp={() => navigate(user ? '/home' : '/login')}
         />
         <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
       </>
     );
   }
 
-  // Protected Admin Panel Routes (/admin612600/*)
-  if (pathname.startsWith('/admin612600/')) {
+  // Protected Admin Panel Routes (/admin612600/* or /admin6126/*)
+  if (pathname.startsWith('/admin612600/') || pathname.startsWith('/admin6126/')) {
     if (!adminChecked || !adminAuthed) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#FDF2F8] dark:bg-slate-950 text-sm text-zinc-600">
@@ -166,7 +180,7 @@ export default function App() {
         </div>
       );
     }
-    const section = pathname.replace('/admin612600/', '').split('/')[0] || 'dashboard';
+    const section = pathname.replace('/admin612600/', '').replace('/admin6126/', '').split('/')[0] || 'dashboard';
     return (
       <>
         <AdminPanel
@@ -174,13 +188,13 @@ export default function App() {
           onSectionRoute={(id) => navigate(`/admin612600/${id}`, true)}
           onSettingsUpdated={(s) => {
             applyBrandingTheme(s);
-            setBundle((prev) => (prev ? { ...prev, settings: s } : prev));
+            setBundle((prev) => ({ ...prev, settings: s }));
           }}
           onLoggedOut={() => {
             setAdminAuthed(false);
             navigate('/admin612600/login', true);
           }}
-          onOpenUserApp={() => navigate('/home')}
+          onOpenUserApp={() => navigate(user ? '/home' : '/login')}
           toast={pushToast}
         />
         <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
@@ -188,8 +202,8 @@ export default function App() {
     );
   }
 
-  // User Auth Route (/login)
-  if (pathname === '/login' || pathname === '/signup') {
+  // User Auth Route (/login or /signup) or unauthenticated landing
+  if (pathname === '/login' || pathname === '/signup' || (!userChecked || !user)) {
     return (
       <>
         <UserAuthPage
