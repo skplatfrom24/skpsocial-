@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "AdminSetting": {
+      "title": "AdminSetting",
+      "description": "Public or admin-scoped platform configuration stored in adminSettings.",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "appName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["updatedAt"]
+    },
+    "ApiConfiguration": {
+      "title": "ApiConfiguration",
+      "description": "Encrypted AES-256-GCM integration credentials for Cloudinary, Agora, SMTP, FCM, and Google OAuth.",
+      "type": "object",
+      "properties": {
+        "service": { "type": "string", "enum": ["cloudinary", "agora", "smtp", "fcm", "google_oauth"], "maxLength": 40 },
+        "configured": { "type": "boolean" },
+        "ciphertext": { "type": "string", "maxLength": 4096 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["service", "configured", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account and PII record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "enum": ["female", "male"], "maxLength": 16 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "email", "gender", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII profile displayed in feeds and live avatars.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "gender": { "type": "string", "enum": ["female", "male"], "maxLength": 16 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "name", "gender", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time chat message between participants.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["roomId", "senderId", "senderName", "text", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative and financial audit log entry.",
+      "type": "object",
+      "properties": {
+        "actor": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 128 },
+        "target": { "type": "string", "maxLength": 160 },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["actor", "action", "target", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/adminSettings/{docId}": {
+      "schema": { "$ref": "#/entities/AdminSetting" },
+      "description": "Global platform settings. Public document holds non-secret branding/feature config."
+    },
+    "/apiConfigurations/{serviceId}": {
+      "schema": { "$ref": "#/entities/ApiConfiguration" },
+      "description": "AES-256-GCM encrypted integration configurations (admin-only)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private user account documents containing PII."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public display profiles without PII."
+    },
+    "/chats/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time chat messages synced with onSnapshot."
+    },
+    "/liveRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time live room messages synced with onSnapshot."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable financial and administrative audit trail."
+    }
+  }
+}

@@ -1,0 +1,222 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiRequest } from './lib/api.ts';
+import { testFirestoreConnection } from './lib/firebase.ts';
+import { createDefaultSettings } from './lib/defaultSettings.ts';
+import { AdminLoginPage } from './components/admin/AdminLoginPage.tsx';
+import { AdminPanel } from './components/admin/AdminPanel.tsx';
+import { UserAuthPage } from './components/user/UserAuthPage.tsx';
+import { UserPanel, type PublicBundle } from './components/user/UserPanel.tsx';
+import { ToastHost, type ToastItem } from './components/shared/UiPrimitives.tsx';
+import type { AdminSettings, SessionUser } from './types/skp.ts';
+
+function applyBrandingTheme(settings: AdminSettings) {
+  const b = settings.branding;
+  const root = document.documentElement;
+  root.style.setProperty('--skp-purple', b.purpleColor || '#7C3AED');
+  root.style.setProperty('--skp-pink', b.pinkColor || '#EC4899');
+  root.style.setProperty('--skp-grad-start', b.gradientStart || '#7C3AED');
+  root.style.setProperty('--skp-grad-end', b.gradientEnd || '#EC4899');
+  root.style.setProperty('--skp-bg', b.darkMode ? '#0F172A' : b.backgroundColor || '#FDF2F8');
+  root.style.setProperty('--skp-button', b.buttonColor || '#7C3AED');
+  root.style.setProperty('--skp-text', b.darkMode ? '#F1F5F9' : b.textColor || '#18181B');
+  root.style.setProperty('--skp-accent', b.accentColor || '#DB2777');
+  root.classList.toggle('dark', Boolean(b.darkMode));
+  document.title = `${b.appName} – ${b.tagline}`;
+}
+
+export default function App() {
+  const [pathname, setPathname] = useState(() => window.location.pathname || '/');
+  const [bundle, setBundle] = useState<PublicBundle | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [adminChecked, setAdminChecked] = useState(false);
+  const [adminAuthed, setAdminAuthed] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const pushToast = useCallback((tone: ToastItem['tone'], text: string) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, tone, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const navigate = useCallback((nextPath: string, replace = false) => {
+    if (replace) window.history.replaceState({}, '', nextPath);
+    else window.history.pushState({}, '', nextPath);
+    setPathname(nextPath);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const refreshPublic = useCallback(async () => {
+    try {
+      const data = await apiRequest<PublicBundle>('/api/public/settings');
+      setBundle(data);
+      applyBrandingTheme(data.settings);
+    } catch {
+      // Fallback keeps UI usable briefly if server is warming up
+      setBundle((prev) => prev);
+    }
+  }, []);
+
+  const checkAdminSession = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ authenticated: boolean }>('/api/admin/me');
+      setAdminAuthed(Boolean(res.authenticated));
+    } catch {
+      setAdminAuthed(false);
+    } finally {
+      setAdminChecked(true);
+    }
+  }, []);
+
+  const checkUserSession = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ user: SessionUser | null }>('/api/auth/me');
+      setUser(res.user);
+    } catch {
+      setUser(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    testFirestoreConnection().catch(() => {});
+    refreshPublic();
+    checkUserSession();
+    checkAdminSession();
+
+    const onPop = () => setPathname(window.location.pathname || '/');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [checkAdminSession, checkUserSession, refreshPublic]);
+
+  // Critical Routing Rules for /admin612600:
+  // - /admin612600 → redirect to /admin612600/login (NEVER 403)
+  // - /admin612600/* (except login) → redirect to /admin612600/login if no admin_session
+  useEffect(() => {
+    if (pathname === '/admin612600' || pathname === '/admin612600/') {
+      navigate('/admin612600/login', true);
+      return;
+    }
+    const isAdminArea = pathname.startsWith('/admin612600/');
+    const isAdminLogin = pathname === '/admin612600/login';
+    if (isAdminArea && !isAdminLogin && adminChecked && !adminAuthed) {
+      navigate('/admin612600/login', true);
+    }
+  }, [pathname, adminChecked, adminAuthed, navigate]);
+
+  const effectiveSettings = bundle?.settings || createDefaultSettings();
+
+  // Admin Login (PUBLIC)
+  if (pathname === '/admin612600/login') {
+    return (
+      <>
+        <AdminLoginPage
+          settings={effectiveSettings}
+          onSuccess={() => {
+            setAdminAuthed(true);
+            navigate('/admin612600/dashboard', true);
+            pushToast('success', 'Signed in to SKP Admin.');
+          }}
+          onBackToApp={() => navigate('/home')}
+        />
+        <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
+      </>
+    );
+  }
+
+  // Protected Admin Panel Routes (/admin612600/*)
+  if (pathname.startsWith('/admin612600/')) {
+    if (!adminChecked || !adminAuthed) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#FDF2F8] dark:bg-slate-950 text-sm text-zinc-600">
+          Redirecting to admin login...
+        </div>
+      );
+    }
+    const section = pathname.replace('/admin612600/', '').split('/')[0] || 'dashboard';
+    return (
+      <>
+        <AdminPanel
+          initialSection={section}
+          onSectionRoute={(id) => navigate(`/admin612600/${id}`, true)}
+          onSettingsUpdated={(s) => {
+            applyBrandingTheme(s);
+            setBundle((prev) => (prev ? { ...prev, settings: s } : prev));
+          }}
+          onLoggedOut={() => {
+            setAdminAuthed(false);
+            navigate('/admin612600/login', true);
+          }}
+          onOpenUserApp={() => navigate('/home')}
+          toast={pushToast}
+        />
+        <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
+      </>
+    );
+  }
+
+  // User Auth Route (/login)
+  if (pathname === '/login' || pathname === '/signup') {
+    return (
+      <>
+        <UserAuthPage
+          settings={effectiveSettings}
+          onAuthenticated={(u) => {
+            setUser(u);
+            navigate('/home', true);
+            pushToast('success', `Welcome back, ${u.name}.`);
+          }}
+          onNavigate={navigate}
+        />
+        <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
+      </>
+    );
+  }
+
+  // Loading public settings
+  if (!bundle) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FDF2F8] text-sm text-zinc-600">
+        Loading SKP...
+      </div>
+    );
+  }
+
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const chatRoomMatch = cleanPath.match(/^\/chat\/([^/]+)$/);
+  const chatPeerId = chatRoomMatch ? decodeURIComponent(chatRoomMatch[1]) : null;
+
+  const tabFromPath = (() => {
+    const clean = cleanPath.replace(/^\//, '');
+    if (chatRoomMatch || clean === 'chat' || clean === 'message') return 'message' as const;
+    if (clean === 'notifications') return 'notifications' as const;
+    if (['shopping', 'gaming', 'reels', 'wallet', 'profile'].includes(clean)) {
+      return clean as 'shopping' | 'gaming' | 'reels' | 'wallet' | 'profile';
+    }
+    return 'home' as const;
+  })();
+
+  return (
+    <>
+      <UserPanel
+        bundle={bundle}
+        user={user}
+        activeTab={tabFromPath}
+        chatPeerId={chatPeerId}
+        onTabChange={(tab) => navigate(tab === 'home' ? '/home' : tab === 'message' ? '/chat' : `/${tab}`)}
+        onOpenDirectChat={(peerId) => navigate(`/chat/${encodeURIComponent(peerId)}`)}
+        onOpenNotifications={() => navigate('/notifications')}
+        onUserChange={setUser}
+        onRefreshPublic={refreshPublic}
+        onLogout={async () => {
+          await apiRequest('/api/auth/logout', { method: 'POST' });
+          setUser(null);
+          navigate('/login', true);
+        }}
+        onRequireLogin={() => navigate('/login')}
+        onPushToast={pushToast}
+      />
+      <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
+    </>
+  );
+}

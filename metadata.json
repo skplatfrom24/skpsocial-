@@ -1,0 +1,6 @@
+{
+  "name": "SKP – Connect • Share • Grow",
+  "description": "Social community platform with live rooms, reels, gaming, shopping, wallet, and a 35-section admin control center.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'mishu612600@gmail.com')
+      );
+    }
+
+    function validId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if validId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /adminSettings/{docId} {
+      allow get: if validId(docId) && (docId == 'public' || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if validId(docId) && isAdmin() && request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 64;
+      allow delete: if false;
+    }
+
+    match /apiConfigurations/{serviceId} {
+      allow read: if isAdmin();
+      allow create, update: if validId(serviceId) && isAdmin() && request.resource.data.service is string && request.resource.data.configured is bool && request.resource.data.updatedAt is string;
+      allow delete: if validId(serviceId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if validId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if validId(userId) && isVerified() && isOwner(userId) && request.resource.data.userId == userId && request.resource.data.email is string && request.resource.data.email.size() <= 160 && request.resource.data.gender in ['female', 'male'];
+      allow update: if validId(userId) && (isAdmin() || (isVerified() && isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'updatedAt'])));
+      allow delete: if validId(userId) && isAdmin();
+    }
+
+    match /publicProfiles/{userId} {
+      allow get: if validId(userId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.gender in ['female', 'male'];
+      allow create: if validId(userId) && isVerified() && isOwner(userId) && request.resource.data.userId == userId && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+      allow update: if validId(userId) && (isAdmin() || (isVerified() && isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'bio', 'avatarUrl', 'updatedAt'])));
+      allow delete: if validId(userId) && isAdmin();
+    }
+
+    match /chats/{roomId} {
+      allow get: if validId(roomId) && isSignedIn() && (isAdmin() || request.auth.uid in resource.data.participants);
+      allow create, update: if validId(roomId) && isVerified() && request.resource.data.participants is list && request.resource.data.participants.size() <= 10 && request.auth.uid in request.resource.data.participants;
+
+      match /messages/{messageId} {
+        allow list: if isSignedIn() && (isAdmin() || resource.data.senderId == request.auth.uid);
+        allow get: if validId(roomId) && validId(messageId) && isSignedIn() && (isAdmin() || request.auth.uid in get(/databases/$(database)/documents/chats/$(roomId)).data.participants);
+        allow create: if validId(roomId) && validId(messageId) && isVerified() && request.resource.data.roomId == roomId && request.resource.data.senderId == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+        allow update, delete: if false;
+      }
+    }
+
+    match /liveRooms/{roomId}/messages/{messageId} {
+      allow list: if isSignedIn() && resource.data.roomId == roomId;
+      allow get: if validId(roomId) && validId(messageId) && isSignedIn();
+      allow create: if validId(roomId) && validId(messageId) && isVerified() && request.resource.data.roomId == roomId && request.resource.data.senderId == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+      allow update, delete: if validId(roomId) && validId(messageId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if validId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if validId(logId) && isAdmin() && request.resource.data.actor is string && request.resource.data.action is string && request.resource.data.target is string && request.resource.data.timestamp is string;
+      allow update, delete: if false;
+    }
+  }
+}
